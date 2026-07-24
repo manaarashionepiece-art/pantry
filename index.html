@@ -233,7 +233,6 @@ var LS_KEY = 'pantry_settings_v1';
 var settings = { url: '', sheet: 'stock' };
 var items = [];             // サーバーから取得した全食材
 var currentTab = CATEGORIES[0];
-var jsonpSeq = 0;
 
 /* ================= 起動 ================= */
 document.addEventListener('DOMContentLoaded', function () {
@@ -289,32 +288,39 @@ function testConnection() {
   });
 }
 
-/* ================= JSONP通信 ================= */
-// GASはCORS非対応でも<script>経由なら呼べる
+/* ================= サーバー通信（fetch方式） =================
+ * 以前はJSONP(<script>経由)で呼んでいたが、スマホで
+ * callback付きリクエストがリダイレクトされ弾かれる問題があったため、
+ * 通常の fetch(GET, JSON) に変更。callbackは一切付けない。
+ * 関数名は既存呼び出しとの互換のため jsonp のまま。
+ */
 function jsonp(baseUrl, params, onOk, onErr) {
-  var cbName = 'jsonp_cb_' + (++jsonpSeq) + '_' + Date.now();
-  var timer = null;
-  var script = document.createElement('script');
-
-  window[cbName] = function (data) {
-    cleanup();
-    onOk && onOk(data);
-  };
-  function cleanup() {
-    if (timer) clearTimeout(timer);
-    try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-    if (script.parentNode) script.parentNode.removeChild(script);
-  }
-
-  var qs = ['callback=' + cbName];
+  var qs = [];
   for (var k in params) {
     if (params[k] === undefined || params[k] === null) continue;
     qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
   }
-  script.src = baseUrl + (baseUrl.indexOf('?') >= 0 ? '&' : '?') + qs.join('&');
-  script.onerror = function () { cleanup(); onErr && onErr(); };
-  timer = setTimeout(function () { cleanup(); onErr && onErr(); }, 15000);
-  document.body.appendChild(script);
+  var url = baseUrl + (baseUrl.indexOf('?') >= 0 ? '&' : '?') + qs.join('&');
+
+  // 15秒タイムアウト
+  var done = false;
+  var timer = setTimeout(function () {
+    if (done) return; done = true; onErr && onErr();
+  }, 15000);
+
+  fetch(url, { method: 'GET', redirect: 'follow' })
+    .then(function (res) { return res.text(); })
+    .then(function (text) {
+      if (done) return; done = true; clearTimeout(timer);
+      var data;
+      try { data = JSON.parse(text); }
+      catch (e) { onErr && onErr(); return; }
+      onOk && onOk(data);
+    })
+    .catch(function () {
+      if (done) return; done = true; clearTimeout(timer);
+      onErr && onErr();
+    });
 }
 
 /* ================= データ取得 ================= */
