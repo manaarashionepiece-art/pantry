@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffd6e7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>おうちストック</title>
+<style>
+  :root {
+    --bg: #ffe3ee;
+    --bg2: #ffd0e2;
+    --card: #ffffff;
+    --accent: #ff87b2;
+    --accent-dark: #e05c8e;
+    --text: #5a4650;
+    --muted: #a98a97;
+    --orange: #ff8c42;
+    --orange-bg: #fff0e2;
+    --red: #e74c3c;
+    --red-bg: #ffe5e2;
+    --shadow: 0 2px 8px rgba(200,120,155,0.18);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body { padding-bottom: 90px; }
+
+  /* ===== ヘッダー ===== */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--bg);
+    padding: env(safe-area-inset-top) 12px 0;
+  }
+  .title-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 2px 6px;
+  }
+  .title-row h1 { font-size: 20px; margin: 0; color: var(--accent-dark); letter-spacing: .5px; }
+  .icon-btn {
+    background: var(--card); border: none; border-radius: 50%;
+    width: 40px; height: 40px; font-size: 20px; color: var(--accent-dark);
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+  /* タブ */
+  .tabs {
+    display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto; padding: 8px 14px; border-radius: 20px;
+    background: var(--card); color: var(--muted); font-size: 14px; font-weight: 600;
+    border: 2px solid transparent; box-shadow: var(--shadow); cursor: pointer;
+    white-space: nowrap;
+  }
+  .tab.active { background: var(--accent); color: #fff; }
+  .tab .badge {
+    display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px;
+    font-size: 11px; line-height: 18px; text-align: center;
+    background: rgba(255,255,255,.35); border-radius: 9px;
+  }
+  .tab:not(.active) .badge { background: var(--bg2); color: var(--accent-dark); }
+
+  /* ===== リスト ===== */
+  main { padding: 6px 12px 12px; }
+  .item {
+    background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+    box-shadow: var(--shadow); display: flex; align-items: center; gap: 10px;
+    border-left: 6px solid #eec6d6;
+  }
+  .item.warn { border-left-color: var(--orange); background: var(--orange-bg); }
+  .item.expired { border-left-color: var(--red); background: var(--red-bg); }
+  .item-body { flex: 1; min-width: 0; }
+  .item-name { font-size: 16px; font-weight: 700; }
+  .item-sub { font-size: 13px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .days {
+    font-weight: 700; padding: 2px 8px; border-radius: 10px; font-size: 12px;
+    background: #f3e4eb; color: var(--accent-dark);
+  }
+  .days.warn { background: var(--orange); color: #fff; }
+  .days.expired { background: var(--red); color: #fff; }
+  .item-note { font-size: 12px; color: var(--muted); margin-top: 4px; word-break: break-all; }
+  .chev { color: var(--muted); font-size: 20px; }
+
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 14px; }
+  .empty .big { font-size: 40px; display:block; margin-bottom: 8px; }
+
+  /* ===== 下部バー ===== */
+  .bottombar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 70%, transparent);
+  }
+  .btn {
+    flex: 1; border: none; border-radius: 26px; padding: 14px; font-size: 15px; font-weight: 700;
+    cursor: pointer; box-shadow: var(--shadow);
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--card); color: var(--accent-dark); }
+
+  /* ===== モーダル ===== */
+  .overlay {
+    position: fixed; inset: 0; z-index: 40; background: rgba(90,50,70,.4);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  .overlay.show { display: flex; }
+  .sheet {
+    background: var(--bg); width: 100%; max-width: 520px; border-radius: 22px 22px 0 0;
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto;
+    animation: up .22s ease;
+  }
+  @keyframes up { from { transform: translateY(30px); opacity: .5 } to { transform: none; opacity: 1 } }
+  .sheet h2 { margin: 4px 0 16px; font-size: 18px; color: var(--accent-dark); text-align: center; }
+  label { display: block; font-size: 13px; font-weight: 700; margin: 12px 2px 5px; color: var(--text); }
+  input, select, textarea {
+    width: 100%; padding: 12px; font-size: 16px; border: 2px solid #f2d4e0; border-radius: 12px;
+    background: #fff; color: var(--text); font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 60px; }
+  .row2 { display: flex; gap: 10px; }
+  .row2 > div { flex: 1; }
+  .sheet-actions { display: flex; gap: 10px; margin-top: 22px; }
+  .btn-danger { background: var(--red-bg); color: var(--red); }
+  .btn-ghost { background: transparent; color: var(--muted); box-shadow: none; }
+  .hint { font-size: 12px; color: var(--muted); margin: 6px 2px; line-height: 1.5; }
+
+  /* トースト */
+  .toast {
+    position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%) translateY(20px);
+    background: rgba(70,40,55,.92); color: #fff; padding: 12px 20px; border-radius: 22px;
+    font-size: 14px; z-index: 60; opacity: 0; transition: .25s; pointer-events: none; max-width: 90%;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .loading { text-align:center; color: var(--muted); padding: 40px; }
+  .spin { display:inline-block; width:26px; height:26px; border:3px solid #f0cede; border-top-color: var(--accent); border-radius:50%; animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg) } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-row">
+    <h1>🧺 おうちストック</h1>
+    <button class="icon-btn" onclick="openSettings()" aria-label="設定">⚙️</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+
+<main id="list">
+  <div class="loading"><div class="spin"></div></div>
+</main>
+
+<div class="bottombar">
+  <button class="btn btn-secondary" onclick="copyRecipePrompt()">🍳 献立を作る</button>
+  <button class="btn btn-primary" onclick="openAdd()">＋ 追加</button>
+</div>
+
+<!-- 追加/編集モーダル -->
+<div class="overlay" id="editOverlay">
+  <div class="sheet">
+    <h2 id="editTitle">食材を追加</h2>
+    <input type="hidden" id="f-id">
+    <label>食品名 <span style="color:var(--red)">*</span></label>
+    <input type="text" id="f-name" placeholder="例：牛乳" autocomplete="off">
+    <label>カテゴリ</label>
+    <select id="f-category"></select>
+    <div class="row2">
+      <div>
+        <label>賞味期限（任意）</label>
+        <input type="date" id="f-expiry">
+      </div>
+      <div>
+        <label>数量（任意）</label>
+        <input type="text" id="f-quantity" inputmode="decimal" placeholder="例：2">
+      </div>
+    </div>
+    <label>備考（任意）</label>
+    <textarea id="f-note" placeholder="開封済み など"></textarea>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeEdit()">キャンセル</button>
+      <button class="btn btn-danger" id="deleteBtn" style="display:none" onclick="onDelete()">削除</button>
+      <button class="btn btn-primary" onclick="onSave()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定モーダル -->
+<div class="overlay" id="settingsOverlay">
+  <div class="sheet">
+    <h2>⚙️ 接続設定</h2>
+    <p class="hint">
+      家族で共有するスプレッドシートに紐づけた「Apps ScriptのURL」を貼り付けてください。
+      （設定手順はフォルダ内の「はじめにお読みください.txt」を参照）
+    </p>
+    <label>Apps Script ウェブアプリ URL</label>
+    <input type="text" id="s-url" placeholder="https://script.google.com/macros/s/..../exec" autocomplete="off">
+    <label>シート名</label>
+    <input type="text" id="s-sheet" placeholder="stock" autocomplete="off">
+    <p class="hint">
+      ※シート名は、スクリプト側(Code.gs)の <code>SHEET_NAME</code> と合わせます。既定は <b>stock</b> です。
+      ここは表示メモ用で、実際の読み書き先はスクリプト側の設定が優先されます。
+    </p>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeSettings()">閉じる</button>
+      <button class="btn btn-secondary" onclick="testConnection()">接続テスト</button>
+      <button class="btn btn-primary" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 定数 ================= */
+var CATEGORIES = ['冷蔵庫', '冷凍庫', '食品棚', '調味料', '災害用', '薬'];
+var RECIPE_CATEGORIES = ['冷蔵庫', '冷凍庫', '食品棚', '調味料']; // 献立対象
+var LS_KEY = 'pantry_settings_v1';
+
+/* ================= 状態 ================= */
+var settings = { url: '', sheet: 'stock' };
+var items = [];             // サーバーから取得した全食材
+var currentTab = CATEGORIES[0];
+var jsonpSeq = 0;
+
+/* ================= 起動 ================= */
+document.addEventListener('DOMContentLoaded', function () {
+  loadSettings();
+  buildTabs();
+  if (!settings.url) {
+    renderNeedSetup();
+    openSettings();
+  } else {
+    fetchItems();
+  }
+});
+
+/* ================= 設定の保存/読み込み ================= */
+function loadSettings() {
+  try {
+    var raw = localStorage.getItem(LS_KEY);
+    if (raw) settings = Object.assign(settings, JSON.parse(raw));
+  } catch (e) {}
+}
+function persistSettings() {
+  localStorage.setItem(LS_KEY, JSON.stringify(settings));
+}
+
+function openSettings() {
+  document.getElementById('s-url').value = settings.url || '';
+  document.getElementById('s-sheet').value = settings.sheet || 'stock';
+  show('settingsOverlay');
+}
+function closeSettings() { hide('settingsOverlay'); }
+
+function saveSettings() {
+  var url = document.getElementById('s-url').value.trim();
+  var sheet = document.getElementById('s-sheet').value.trim() || 'stock';
+  if (!url) { toast('URLを入力してください'); return; }
+  settings.url = url;
+  settings.sheet = sheet;
+  persistSettings();
+  closeSettings();
+  toast('設定を保存しました');
+  fetchItems();
+}
+
+function testConnection() {
+  var url = document.getElementById('s-url').value.trim();
+  if (!url) { toast('URLを入力してください'); return; }
+  toast('接続を確認中...');
+  jsonp(url, { action: 'list' }, function (res) {
+    if (res && res.ok) toast('✅ 接続OK（' + res.items.length + '件）');
+    else toast('⚠️ 応答はあるがエラー: ' + (res && res.error));
+  }, function () {
+    toast('❌ 接続できませんでした。URLを確認してください');
+  });
+}
+
+/* ================= JSONP通信 ================= */
+// GASはCORS非対応でも<script>経由なら呼べる
+function jsonp(baseUrl, params, onOk, onErr) {
+  var cbName = 'jsonp_cb_' + (++jsonpSeq) + '_' + Date.now();
+  var timer = null;
+  var script = document.createElement('script');
+
+  window[cbName] = function (data) {
+    cleanup();
+    onOk && onOk(data);
+  };
+  function cleanup() {
+    if (timer) clearTimeout(timer);
+    try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+    if (script.parentNode) script.parentNode.removeChild(script);
+  }
+
+  var qs = ['callback=' + cbName];
+  for (var k in params) {
+    if (params[k] === undefined || params[k] === null) continue;
+    qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+  }
+  script.src = baseUrl + (baseUrl.indexOf('?') >= 0 ? '&' : '?') + qs.join('&');
+  script.onerror = function () { cleanup(); onErr && onErr(); };
+  timer = setTimeout(function () { cleanup(); onErr && onErr(); }, 15000);
+  document.body.appendChild(script);
+}
+
+/* ================= データ取得 ================= */
+function fetchItems() {
+  if (!settings.url) { renderNeedSetup(); return; }
+  renderLoading();
+  jsonp(settings.url, { action: 'list' }, function (res) {
+    if (res && res.ok) {
+      items = res.items || [];
+      render();
+    } else {
+      renderError((res && res.error) || '不明なエラー');
+    }
+  }, function () {
+    renderError('サーバーに接続できませんでした');
+  });
+}
+
+/* ================= タブ ================= */
+function buildTabs() {
+  var el = document.getElementById('tabs');
+  el.innerHTML = '';
+  CATEGORIES.forEach(function (cat) {
+    var b = document.createElement('button');
+    b.className = 'tab' + (cat === currentTab ? ' active' : '');
+    b.dataset.cat = cat;
+    b.innerHTML = cat + '<span class="badge" data-badge="' + cat + '">0</span>';
+    b.onclick = function () { currentTab = cat; render(); };
+    el.appendChild(b);
+  });
+}
+
+/* ================= 描画 ================= */
+function render() {
+  // タブのactive更新 + 件数バッジ
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.classList.toggle('active', t.dataset.cat === currentTab);
+  });
+  CATEGORIES.forEach(function (cat) {
+    var n = items.filter(function (it) { return it.category === cat; }).length;
+    var badge = document.querySelector('[data-badge="' + cat + '"]');
+    if (badge) badge.textContent = n;
+  });
+
+  var list = items
+    .filter(function (it) { return it.category === currentTab; })
+    .sort(sortByExpiry);
+
+  var main = document.getElementById('list');
+  if (list.length === 0) {
+    main.innerHTML = '<div class="empty"><span class="big">🍽️</span>' +
+      '「' + currentTab + '」はまだ空っぽです<br>右下の「＋追加」から登録しましょう</div>';
+    return;
+  }
+
+  main.innerHTML = list.map(renderItem).join('');
+}
+
+// 期限が近い順。期限なしは最後
+function sortByExpiry(a, b) {
+  var da = a.expiry ? new Date(a.expiry).getTime() : Infinity;
+  var db = b.expiry ? new Date(b.expiry).getTime() : Infinity;
+  if (da === db) return (a.name || '').localeCompare(b.name || '', 'ja');
+  return da - db;
+}
+
+function renderItem(it) {
+  var cls = 'item', daysHtml = '';
+  if (it.expiry) {
+    var d = daysLeft(it.expiry);
+    var dcls = 'days', label;
+    if (d < 0)        { cls += ' expired'; dcls += ' expired'; label = 'あと' + d + '日'; }
+    else if (d <= 3)  { cls += ' warn';    dcls += ' warn';    label = 'あと' + d + '日'; }
+    else              { label = 'あと' + d + '日'; }
+    daysHtml = '<span class="' + dcls + '">' + label + '</span>';
+  }
+  var subs = [];
+  if (it.quantity !== '' && it.quantity != null) subs.push('<span>数量: ' + esc(it.quantity) + '</span>');
+  if (it.expiry) subs.push('<span>期限: ' + esc(it.expiry) + '</span>');
+
+  return '<div class="' + cls + '" onclick=\'openEdit(' + JSON.stringify(it).replace(/'/g, "&#39;") + ')\'>' +
+    '<div class="item-body">' +
+      '<div class="item-name">' + esc(it.name) + '</div>' +
+      (subs.length ? '<div class="item-sub">' + subs.join('') + '</div>' : '') +
+      (it.note ? '<div class="item-note">📝 ' + esc(it.note) + '</div>' : '') +
+    '</div>' +
+    (daysHtml ? '<div>' + daysHtml + '</div>' : '') +
+    '<div class="chev">›</div>' +
+  '</div>';
+}
+
+// 残り日数（今日=0基準）
+function daysLeft(dateStr) {
+  var today = new Date(); today.setHours(0,0,0,0);
+  var target = new Date(dateStr); target.setHours(0,0,0,0);
+  return Math.round((target - today) / 86400000);
+}
+
+function renderLoading() {
+  document.getElementById('list').innerHTML = '<div class="loading"><div class="spin"></div></div>';
+}
+function renderError(msg) {
+  document.getElementById('list').innerHTML =
+    '<div class="empty"><span class="big">😢</span>' + esc(msg) +
+    '<br><br><button class="btn btn-secondary" style="max-width:200px;margin:auto" onclick="fetchItems()">再読み込み</button>' +
+    '<br><br><button class="btn btn-ghost" onclick="openSettings()">設定を開く</button></div>';
+}
+function renderNeedSetup() {
+  document.getElementById('list').innerHTML =
+    '<div class="empty"><span class="big">🔧</span>まずは接続設定が必要です<br>' +
+    '右上の ⚙️ からApps ScriptのURLを登録してください</div>';
+}
+
+/* ================= 追加/編集 ================= */
+function fillCategorySelect(selected) {
+  var sel = document.getElementById('f-category');
+  sel.innerHTML = CATEGORIES.map(function (c) {
+    return '<option value="' + c + '"' + (c === selected ? ' selected' : '') + '>' + c + '</option>';
+  }).join('');
+}
+
+function openAdd() {
+  document.getElementById('editTitle').textContent = '食材を追加';
+  document.getElementById('f-id').value = '';
+  document.getElementById('f-name').value = '';
+  fillCategorySelect(currentTab);
+  document.getElementById('f-expiry').value = '';
+  document.getElementById('f-quantity').value = '';
+  document.getElementById('f-note').value = '';
+  document.getElementById('deleteBtn').style.display = 'none';
+  show('editOverlay');
+  setTimeout(function(){ document.getElementById('f-name').focus(); }, 250);
+}
+
+function openEdit(it) {
+  document.getElementById('editTitle').textContent = '食材を編集';
+  document.getElementById('f-id').value = it.id;
+  document.getElementById('f-name').value = it.name || '';
+  fillCategorySelect(it.category || currentTab);
+  document.getElementById('f-expiry').value = it.expiry || '';
+  document.getElementById('f-quantity').value = it.quantity || '';
+  document.getElementById('f-note').value = it.note || '';
+  document.getElementById('deleteBtn').style.display = '';
+  show('editOverlay');
+}
+function closeEdit() { hide('editOverlay'); }
+
+function onSave() {
+  var id = document.getElementById('f-id').value;
+  var name = document.getElementById('f-name').value.trim();
+  if (!name) { toast('食品名を入力してください'); return; }
+
+  var payload = {
+    action: id ? 'update' : 'add',
+    id: id || undefined,
+    name: name,
+    category: document.getElementById('f-category').value,
+    expiry: document.getElementById('f-expiry').value || '',
+    quantity: document.getElementById('f-quantity').value.trim(),
+    note: document.getElementById('f-note').value.trim()
+  };
+
+  // 楽観的更新（すぐ画面に反映 → サーバー確定後に再取得）
+  closeEdit();
+  toast('保存中...');
+  jsonp(settings.url, payload, function (res) {
+    if (res && res.ok) { toast('保存しました'); fetchItems(); }
+    else { toast('保存に失敗: ' + (res && res.error)); }
+  }, function () { toast('通信エラーで保存できませんでした'); });
+}
+
+function onDelete() {
+  var id = document.getElementById('f-id').value;
+  var name = document.getElementById('f-name').value;
+  if (!id) return;
+  if (!confirm('「' + name + '」を削除しますか？\nこの操作は取り消せません。')) return;
+
+  closeEdit();
+  toast('削除中...');
+  jsonp(settings.url, { action: 'delete', id: id }, function (res) {
+    if (res && res.ok) { toast('削除しました'); fetchItems(); }
+    else { toast('削除に失敗: ' + (res && res.error)); }
+  }, function () { toast('通信エラーで削除できませんでした'); });
+}
+
+/* ================= 献立プロンプト生成 ================= */
+function copyRecipePrompt() {
+  var target = items
+    .filter(function (it) { return RECIPE_CATEGORIES.indexOf(it.category) >= 0; })
+    .sort(sortByExpiry);
+
+  if (target.length === 0) {
+    toast('対象カテゴリに食材がありません');
+    return;
+  }
+
+  var lines = target.map(function (it) {
+    var q = (it.quantity !== '' && it.quantity != null) ? it.quantity : '-';
+    var d = it.expiry ? ('あと' + daysLeft(it.expiry) + '日') : '期限なし';
+    return '・' + it.name + ' / ' + q + ' / ' + d;
+  });
+
+  var text =
+'以下の条件で献立を考えてください。\n\n' +
+'【家にある食材】\n' +
+'（食品名 / 数量 / 残り日数）\n' +
+lines.join('\n') + '\n\n' +
+'【条件】\n' +
+'・賞味期限が近いものを優先\n' +
+'・主菜 / 副菜 / 汁物 / 主食\n' +
+'・主菜・副菜は弁当に入れられるものを優先\n' +
+'・基本は家にある食材で構成\n' +
+'・不足食材は必要最小限の場合のみ提案';
+
+  copyToClipboard(text);
+}
+
+function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () {
+      toast('📋 献立プロンプトをコピーしました');
+    }, function () { fallbackCopy(text); });
+  } else {
+    fallbackCopy(text);
+  }
+}
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try {
+    document.execCommand('copy');
+    toast('📋 献立プロンプトをコピーしました');
+  } catch (e) {
+    // 最終手段：プロンプト表示（手動コピー）
+    window.prompt('下のテキストをコピーしてください', text);
+  }
+  document.body.removeChild(ta);
+}
+
+/* ================= 小物 ================= */
+function show(id) { document.getElementById(id).classList.add('show'); }
+function hide(id) { document.getElementById(id).classList.remove('show'); }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+var toastTimer = null;
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+}
+
+// オーバーレイの背景タップで閉じる
+['editOverlay','settingsOverlay'].forEach(function (id) {
+  document.getElementById(id).addEventListener('click', function (e) {
+    if (e.target === this) this.classList.remove('show');
+  });
+});
+
+// Service Worker登録（オフライン対応）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
