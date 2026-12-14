@@ -2,7 +2,7 @@
  * アプリの「見た目部分」だけをキャッシュしてオフラインでも起動できるようにします。
  * ※データ(Apps Scriptへの通信)はキャッシュしません（常に最新を取得）。
  */
-var CACHE = 'pantry-cache-v2';
+var CACHE = 'pantry-cache-v3';
 var ASSETS = [
   './',
   './index.html',

@@ -71,6 +71,26 @@
   }
   .tab:not(.active) .badge { background: var(--bg2); color: var(--accent-dark); }
 
+  /* 検索ボックス */
+  .search-row { position: relative; padding: 0 2px 8px; }
+  .search-row input {
+    width: 100%; padding: 11px 38px 11px 38px; font-size: 15px;
+    border: 2px solid #f2d4e0; border-radius: 22px; background: #fff; color: var(--text);
+    font-family: inherit; -webkit-appearance: none; appearance: none;
+  }
+  .search-row input:focus { outline: none; border-color: var(--accent); }
+  .search-ico { position: absolute; left: 15px; top: 11px; font-size: 15px; pointer-events: none; }
+  .search-clear {
+    position: absolute; right: 9px; top: 8px; border: none; cursor: pointer;
+    width: 28px; height: 28px; border-radius: 50%; font-size: 13px;
+    background: #f3e4eb; color: var(--accent-dark);
+  }
+  .cat-chip {
+    background: var(--accent); color: #fff; border-radius: 9px;
+    padding: 1px 8px; font-size: 11px; font-weight: 700;
+  }
+  .search-info { font-size: 13px; color: var(--muted); padding: 2px 4px 10px; font-weight: 600; }
+
   /* ===== リスト ===== */
   main { padding: 6px 12px 12px; }
   .item {
@@ -156,6 +176,11 @@
     <h1>🧺 おうちストック</h1>
     <button class="icon-btn" onclick="openSettings()" aria-label="設定">⚙️</button>
   </div>
+  <div class="search-row">
+    <span class="search-ico">🔍</span>
+    <input type="search" id="search" placeholder="すべてのタブから検索（食品名・備考）" autocomplete="off">
+    <button class="search-clear" id="searchClear" onclick="clearSearch()" aria-label="検索をクリア" style="display:none">✕</button>
+  </div>
   <div class="tabs" id="tabs"></div>
 </header>
 
@@ -233,11 +258,13 @@ var LS_KEY = 'pantry_settings_v1';
 var settings = { url: '', sheet: 'stock' };
 var items = [];             // サーバーから取得した全食材
 var currentTab = CATEGORIES[0];
+var searchQuery = '';       // 全タブ横断の検索キーワード
 
 /* ================= 起動 ================= */
 document.addEventListener('DOMContentLoaded', function () {
   loadSettings();
   buildTabs();
+  setupSearch();
   if (!settings.url) {
     renderNeedSetup();
     openSettings();
@@ -339,6 +366,23 @@ function fetchItems() {
   });
 }
 
+/* ================= 検索 ================= */
+function setupSearch() {
+  var input = document.getElementById('search');
+  input.addEventListener('input', function () {
+    searchQuery = input.value.trim();
+    document.getElementById('searchClear').style.display = searchQuery ? '' : 'none';
+    render();
+  });
+}
+function clearSearch() {
+  searchQuery = '';
+  var input = document.getElementById('search');
+  if (input) input.value = '';
+  document.getElementById('searchClear').style.display = 'none';
+  render();
+}
+
 /* ================= タブ ================= */
 function buildTabs() {
   var el = document.getElementById('tabs');
@@ -348,7 +392,15 @@ function buildTabs() {
     b.className = 'tab' + (cat === currentTab ? ' active' : '');
     b.dataset.cat = cat;
     b.innerHTML = cat + '<span class="badge" data-badge="' + cat + '">0</span>';
-    b.onclick = function () { currentTab = cat; render(); };
+    // タブを選ぶと検索は解除して、そのカテゴリを表示
+    b.onclick = function () {
+      currentTab = cat;
+      searchQuery = '';
+      var s = document.getElementById('search');
+      if (s) s.value = '';
+      document.getElementById('searchClear').style.display = 'none';
+      render();
+    };
     el.appendChild(b);
   });
 }
@@ -365,18 +417,41 @@ function render() {
     if (badge) badge.textContent = n;
   });
 
+  var main = document.getElementById('list');
+  var searching = searchQuery.length > 0;
+
+  if (searching) {
+    // 全タブ横断で検索（食品名・備考・カテゴリ名にヒット）
+    var q = searchQuery.toLowerCase();
+    var hits = items.filter(function (it) {
+      return (it.name || '').toLowerCase().indexOf(q) >= 0 ||
+             (it.note || '').toLowerCase().indexOf(q) >= 0 ||
+             (it.category || '').toLowerCase().indexOf(q) >= 0;
+    }).sort(sortByExpiry);
+
+    if (hits.length === 0) {
+      main.innerHTML = '<div class="empty"><span class="big">🔍</span>' +
+        '「' + esc(searchQuery) + '」に一致する食材はありません</div>';
+      return;
+    }
+    main.innerHTML = '<div class="search-info">🔍「' + esc(searchQuery) + '」の検索結果：' +
+      hits.length + '件</div>' +
+      hits.map(function (it) { return renderItem(it, true); }).join('');
+    return;
+  }
+
+  // 通常：現在のタブのカテゴリだけ表示
   var list = items
     .filter(function (it) { return it.category === currentTab; })
     .sort(sortByExpiry);
 
-  var main = document.getElementById('list');
   if (list.length === 0) {
     main.innerHTML = '<div class="empty"><span class="big">🍽️</span>' +
       '「' + currentTab + '」はまだ空っぽです<br>右下の「＋追加」から登録しましょう</div>';
     return;
   }
 
-  main.innerHTML = list.map(renderItem).join('');
+  main.innerHTML = list.map(function (it) { return renderItem(it, false); }).join('');
 }
 
 // 期限が近い順。期限なしは最後
@@ -387,7 +462,7 @@ function sortByExpiry(a, b) {
   return da - db;
 }
 
-function renderItem(it) {
+function renderItem(it, showCategory) {
   var cls = 'item', daysHtml = '';
   if (it.expiry) {
     var d = daysLeft(it.expiry);
@@ -398,6 +473,8 @@ function renderItem(it) {
     daysHtml = '<span class="' + dcls + '">' + label + '</span>';
   }
   var subs = [];
+  // 検索結果ではどのタブの食材か分かるようカテゴリを表示
+  if (showCategory && it.category) subs.push('<span class="cat-chip">' + esc(it.category) + '</span>');
   if (it.quantity !== '' && it.quantity != null) subs.push('<span>数量: ' + esc(it.quantity) + '</span>');
   if (it.expiry) subs.push('<span>期限: ' + esc(it.expiry) + '</span>');
 
@@ -533,7 +610,8 @@ lines.join('\n') + '\n\n' +
 '・主菜 / 副菜 / 汁物 / 主食\n' +
 '・主菜・副菜は弁当に入れられるものを優先\n' +
 '・基本は家にある食材で構成\n' +
-'・不足食材は必要最小限の場合のみ提案';
+'・不足食材は必要最小限の場合のみ提案\n' +
+'・各料理ごとに、作り方の参考になるレシピサイトのリンク（URL）も一緒に表示してください';
 
   copyToClipboard(text);
 }
