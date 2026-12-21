@@ -1,8 +1,10 @@
 /* おうちストック Service Worker
- * アプリの「見た目部分」だけをキャッシュしてオフラインでも起動できるようにします。
- * ※データ(Apps Scriptへの通信)はキャッシュしません（常に最新を取得）。
+ * 方針：「ネット優先」
+ *   ・電波があるときは毎回GitHubから最新のファイルを取る（更新がすぐ反映される）
+ *   ・取れたものは保存しておき、圏外のときだけ保存版を表示する
+ * ※データ(Apps Scriptへの通信)は一切触らない（常に最新を取得）。
  */
-var CACHE = 'pantry-cache-v3';
+var CACHE = 'pantry-cache-v4';
 var ASSETS = [
   './',
   './index.html',
@@ -13,7 +15,14 @@ var ASSETS = [
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
-    caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); })
+    caches.open(CACHE).then(function (c) {
+      // cache:'reload' でブラウザ/GitHub側の古いキャッシュを使わず必ず取り直す
+      return Promise.all(ASSETS.map(function (u) {
+        return fetch(new Request(u, { cache: 'reload' })).then(function (res) {
+          if (res.ok) return c.put(u, res);
+        }).catch(function () {});
+      }));
+    })
   );
   self.skipWaiting();
 });
@@ -24,22 +33,29 @@ self.addEventListener('activate', function (e) {
       return Promise.all(keys.map(function (k) {
         if (k !== CACHE) return caches.delete(k);
       }));
-    })
+    }).then(function () { return self.clients.claim(); })
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', function (e) {
-  var url = e.request.url;
-  // Apps Scriptへの通信はキャッシュせずそのまま通す（常に最新データ）
+  var req = e.request;
+  if (req.method !== 'GET') return;
+  var url = req.url;
+  // Apps Scriptへの通信はそのまま通す
   if (url.indexOf('script.google.com') >= 0 || url.indexOf('googleusercontent.com') >= 0) {
     return;
   }
-  // それ以外(アプリ本体)はキャッシュ優先
+  // ネット優先 → 失敗(圏外)したら保存版
   e.respondWith(
-    caches.match(e.request).then(function (cached) {
-      return cached || fetch(e.request).catch(function () {
-        return caches.match('./index.html');
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req).then(function (cached) {
+        return cached || caches.match('./index.html');
       });
     })
   );

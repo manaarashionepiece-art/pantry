@@ -91,6 +91,16 @@
   }
   .search-info { font-size: 13px; color: var(--muted); padding: 2px 4px 10px; font-weight: 600; }
 
+  /* 長押しメニュー */
+  .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .act-btn {
+    display: block; width: 100%; border: none; border-radius: 16px; padding: 15px;
+    font-size: 16px; font-weight: 700; margin-top: 10px; cursor: pointer; box-shadow: var(--shadow);
+  }
+  .act-copy { background: var(--accent); color: #fff; }
+  .act-del { background: var(--red-bg); color: var(--red); }
+  .act-cancel { background: var(--card); color: var(--muted); }
+
   /* ===== リスト ===== */
   main { padding: 6px 12px 12px; }
   .item {
@@ -178,7 +188,7 @@
   </div>
   <div class="search-row">
     <span class="search-ico">🔍</span>
-    <input type="search" id="search" placeholder="すべてのタブから検索（食品名・備考）" autocomplete="off">
+    <input type="search" id="search" placeholder="食品名で検索（例：牛乳）" autocomplete="off">
     <button class="search-clear" id="searchClear" onclick="clearSearch()" aria-label="検索をクリア" style="display:none">✕</button>
   </div>
   <div class="tabs" id="tabs"></div>
@@ -246,6 +256,16 @@
   </div>
 </div>
 
+<!-- 長押しメニュー -->
+<div class="overlay" id="actionOverlay">
+  <div class="sheet">
+    <h2 id="actTitle">食材</h2>
+    <button class="act-btn act-copy" onclick="actDuplicate()">📋 複製して新規登録</button>
+    <button class="act-btn act-del" onclick="actDelete()">🗑️ 削除</button>
+    <button class="act-btn act-cancel" onclick="closeActionSheet()">キャンセル</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -265,6 +285,7 @@ document.addEventListener('DOMContentLoaded', function () {
   loadSettings();
   buildTabs();
   setupSearch();
+  setupLongPress();
   if (!settings.url) {
     renderNeedSetup();
     openSettings();
@@ -421,12 +442,10 @@ function render() {
   var searching = searchQuery.length > 0;
 
   if (searching) {
-    // 全タブ横断で検索（食品名・備考・カテゴリ名にヒット）
+    // 全タブ横断で検索（食品名のみにヒット）
     var q = searchQuery.toLowerCase();
     var hits = items.filter(function (it) {
-      return (it.name || '').toLowerCase().indexOf(q) >= 0 ||
-             (it.note || '').toLowerCase().indexOf(q) >= 0 ||
-             (it.category || '').toLowerCase().indexOf(q) >= 0;
+      return (it.name || '').toLowerCase().indexOf(q) >= 0;
     }).sort(sortByExpiry);
 
     if (hits.length === 0) {
@@ -478,7 +497,7 @@ function renderItem(it, showCategory) {
   if (it.quantity !== '' && it.quantity != null) subs.push('<span>数量: ' + esc(it.quantity) + '</span>');
   if (it.expiry) subs.push('<span>期限: ' + esc(it.expiry) + '</span>');
 
-  return '<div class="' + cls + '" onclick=\'openEdit(' + JSON.stringify(it).replace(/'/g, "&#39;") + ')\'>' +
+  return '<div class="' + cls + '" data-id="' + esc(it.id) + '">' +
     '<div class="item-body">' +
       '<div class="item-name">' + esc(it.name) + '</div>' +
       (subs.length ? '<div class="item-sub">' + subs.join('') + '</div>' : '') +
@@ -519,14 +538,16 @@ function fillCategorySelect(selected) {
   }).join('');
 }
 
-function openAdd() {
-  document.getElementById('editTitle').textContent = '食材を追加';
+// prefill を渡すと、その内容を転記した「新規登録（複製）」になる
+function openAdd(prefill) {
+  var p = prefill || {};
+  document.getElementById('editTitle').textContent = prefill ? '食材を複製（新規登録）' : '食材を追加';
   document.getElementById('f-id').value = '';
-  document.getElementById('f-name').value = '';
-  fillCategorySelect(currentTab);
-  document.getElementById('f-expiry').value = '';
-  document.getElementById('f-quantity').value = '';
-  document.getElementById('f-note').value = '';
+  document.getElementById('f-name').value = p.name || '';
+  fillCategorySelect(p.category || currentTab);
+  document.getElementById('f-expiry').value = p.expiry || '';
+  document.getElementById('f-quantity').value = p.quantity || '';
+  document.getElementById('f-note').value = p.note || '';
   document.getElementById('deleteBtn').style.display = 'none';
   show('editOverlay');
   setTimeout(function(){ document.getElementById('f-name').focus(); }, 250);
@@ -656,8 +677,100 @@ function toast(msg) {
   toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
 }
 
+/* ================= 長押しメニュー（削除・複製） ================= */
+var LONG_PRESS_MS = 500;
+var pressTimer = null, pressStart = null, longPressFired = false;
+var actionId = null;
+
+function findItem(id) {
+  var found = items.filter(function (it) { return it.id === id; });
+  return found[0] || null;
+}
+
+// 一覧（#list）の中の項目を、タップ・長押しを1か所でまとめて判定する
+function setupLongPress() {
+  var list = document.getElementById('list');
+
+  list.addEventListener('pointerdown', function (e) {
+    var card = e.target.closest('.item');
+    if (!card) return;
+    longPressFired = false;
+    pressStart = { x: e.clientX, y: e.clientY };
+    var id = card.getAttribute('data-id');
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(function () {
+      longPressFired = true;
+      if (navigator.vibrate) navigator.vibrate(30);
+      openActionSheet(id);
+    }, LONG_PRESS_MS);
+  });
+
+  // 指が大きく動いたら（スクロールなど）長押しをキャンセル
+  list.addEventListener('pointermove', function (e) {
+    if (!pressStart) return;
+    if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) {
+      clearTimeout(pressTimer);
+    }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+    list.addEventListener(ev, function () { clearTimeout(pressTimer); });
+  });
+
+  // Androidの長押しメニュー（コピー等）を出さない
+  list.addEventListener('contextmenu', function (e) {
+    if (e.target.closest('.item')) e.preventDefault();
+  });
+
+  // タップ＝編集を開く。長押しで発動したときはタップ扱いにしない
+  list.addEventListener('click', function (e) {
+    if (longPressFired) { longPressFired = false; return; }
+    var card = e.target.closest('.item');
+    if (!card) return;
+    var it = findItem(card.getAttribute('data-id'));
+    if (it) openEdit(it);
+  });
+}
+
+function openActionSheet(id) {
+  var it = findItem(id);
+  if (!it) return;
+  actionId = id;
+  document.getElementById('actTitle').textContent = it.name;
+  show('actionOverlay');
+}
+function closeActionSheet() {
+  actionId = null;
+  hide('actionOverlay');
+}
+
+// 複製：内容を転記して新規登録画面を開く（IDは新規発行される）
+function actDuplicate() {
+  var it = findItem(actionId);
+  closeActionSheet();
+  if (it) openAdd(it);
+}
+
+// 削除：確認なしでその場で削除。画面からは先に消し、失敗したら再読み込みで戻す
+function actDelete() {
+  var it = findItem(actionId);
+  closeActionSheet();
+  if (!it) return;
+
+  items = items.filter(function (x) { return x.id !== it.id; });
+  render();
+  toast('削除しました');
+
+  jsonp(settings.url, { action: 'delete', id: it.id }, function (res) {
+    if (res && res.ok) { fetchItems(); }
+    else { toast('削除に失敗: ' + (res && res.error)); fetchItems(); }
+  }, function () {
+    toast('通信エラーで削除できませんでした');
+    fetchItems();
+  });
+}
+
 // オーバーレイの背景タップで閉じる
-['editOverlay','settingsOverlay'].forEach(function (id) {
+['editOverlay','settingsOverlay','actionOverlay'].forEach(function (id) {
   document.getElementById(id).addEventListener('click', function (e) {
     if (e.target === this) this.classList.remove('show');
   });
